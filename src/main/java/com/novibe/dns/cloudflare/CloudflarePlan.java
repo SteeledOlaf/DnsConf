@@ -31,7 +31,7 @@ public record CloudflarePlan(List<String> blocks,
     @Override
     public List<String> summary() {
         if (preservesExistingConfiguration) {
-            return List.of("Google AI update deferred: no common endpoint passed the application probe.");
+            return List.of("Google AI update deferred: no verified replacement endpoint.");
         }
         return ReconciliationPlan.super.summary();
     }

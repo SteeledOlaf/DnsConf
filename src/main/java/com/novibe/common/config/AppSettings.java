@@ -16,13 +16,14 @@ public record AppSettings(String dns,
                           boolean dryRun,
                           String ownerId,
                           String googleAiPreferredIps,
-                          boolean compressNextDnsHosts) {
+                          boolean compressNextDnsHosts,
+                          String googleAiIpSource) {
 
     public AppSettings(String dns, String clientId, String authSecret, String block, String redirect,
                        String excludeRedirect, String donorDns, boolean cloudflareGoogleAiOnly,
                        boolean allowClear, boolean dryRun, String ownerId) {
         this(dns, clientId, authSecret, block, redirect, excludeRedirect, donorDns,
-                cloudflareGoogleAiOnly, allowClear, dryRun, ownerId, "", false);
+                cloudflareGoogleAiOnly, allowClear, dryRun, ownerId, "", false, "");
     }
 
     public static AppSettings fromEnvironment() {
@@ -43,7 +44,8 @@ public record AppSettings(String dns,
                 Boolean.parseBoolean(environment.get("DRY_RUN")),
                 optional(environment.get("DNSCONF_OWNER_ID"), "default"),
                 optional(environment.get("CLOUDFLARE_GOOGLE_AI_PREFERRED_IPS"), ""),
-                Boolean.parseBoolean(environment.get("COMPRESS"))
+                Boolean.parseBoolean(environment.get("COMPRESS")),
+                optional(environment.get("CLOUDFLARE_GOOGLE_AI_IP_SOURCE"), "")
         );
     }
 

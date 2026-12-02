@@ -21,6 +21,7 @@ class AppSettingsTest {
                 "DRY_RUN", "true"
         ));
         env.put("CLOUDFLARE_GOOGLE_AI_PREFERRED_IPS", "159.194.200.33");
+        env.put("CLOUDFLARE_GOOGLE_AI_IP_SOURCE", " xbox-dns ");
 
         AppSettings settings = AppSettings.from(env);
 
@@ -28,6 +29,7 @@ class AppSettingsTest {
         assertTrue(settings.cloudflareGoogleAiOnly());
         assertTrue(settings.dryRun());
         assertEquals("159.194.200.33", settings.googleAiPreferredIps());
+        assertEquals("xbox-dns", settings.googleAiIpSource());
         assertFalse(settings.toString().contains("secret"));
         assertFalse(settings.toString().contains("account"));
     }

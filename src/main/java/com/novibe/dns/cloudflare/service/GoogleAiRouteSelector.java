@@ -59,7 +59,7 @@ public class GoogleAiRouteSelector {
         Set<String> common = new LinkedHashSet<>(candidates.values().iterator().next());
         candidates.values().forEach(common::retainAll);
         if (common.isEmpty()) {
-            throw new IllegalStateException("Google AI domains have no common source IP; refusing a mixed-exit configuration.");
+            throw new NoHealthyEndpointException("Google AI domains have no common source IP; refusing a mixed-exit configuration.");
         }
         Map<String, String> commonProbeHosts = new LinkedHashMap<>();
         for (String ip : common) commonProbeHosts.put(ip, probeHosts.get(ip));
@@ -232,7 +232,11 @@ public class GoogleAiRouteSelector {
 
     public static final class NoHealthyEndpointException extends IllegalStateException {
         private NoHealthyEndpointException() {
-            super("No common Google AI endpoint passed the application probe.");
+            this("No common Google AI endpoint passed the application probe.");
+        }
+
+        public NoHealthyEndpointException(String message) {
+            super(message);
         }
     }
 

@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
 
     private static final int CLOUDFLARE_DNS_POLICY_LIMIT = 500;
     private static final Set<String> GOOGLE_AI_SECTIONS = Set.of("Google AI", "Google Gemini AI");
+    private static final String XBOX_DOH = "https://xbox-dns.ru/dns-query";
 
     private final ListService listService;
     private final RuleService ruleService;
@@ -51,6 +53,12 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
         List<String> blockSources = EnvParser.parse(settings.block());
         List<String> redirectSources = EnvParser.parse(settings.redirect());
         boolean googleAiOnly = settings.cloudflareGoogleAiOnly();
+        String googleAiSource = settings.googleAiIpSource();
+        String googleAiDoh = switch (googleAiSource) {
+            case "", "hosts" -> null;
+            case "xbox-dns" -> XBOX_DOH;
+            default -> googleAiSource;
+        };
 
         if (googleAiOnly && redirectSources.isEmpty()) {
             throw UserInputException.noStackTrace(
@@ -71,9 +79,14 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
                 .filter(route -> !googleAiOnly || priorityDomains.contains(route.website()))
                 .toList());
 
-        if (dnsProfile.donorDns() != null && !rawRedirects.isEmpty()) {
-            Log.step("Replace domain IPs via the configured donor DNS");
-            DonorDnsUtils.replaceIPs(rawRedirects, dnsProfile);
+        if (dnsProfile.donorDns() != null) {
+            List<BypassRoute> donorRoutes = googleAiSource.isEmpty() ? rawRedirects : rawRedirects.stream()
+                    .filter(route -> !priorityDomains.contains(route.website()))
+                    .toList();
+            if (!donorRoutes.isEmpty()) {
+                Log.step("Replace domain IPs via the configured donor DNS");
+                DonorDnsUtils.replaceIPs(donorRoutes, dnsProfile);
+            }
         }
 
         List<String> blocks = listPlanner.normalizeBlocks(rawBlocks);
@@ -82,11 +95,28 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
                 .toList();
         List<BypassRoute> priorityRedirects;
         try {
+            List<String> preferredIps = EnvParser.parse(settings.googleAiPreferredIps());
+            if (googleAiDoh != null && !priorityCandidates.isEmpty()) {
+                Log.step("Resolve Google AI candidate IPs via "
+                        + ("xbox-dns".equals(googleAiSource) ? "Xbox DNS DoH" : "the configured Google AI DoH"));
+                // Check the main Gemini host first so a suspended resolver fails quickly.
+                List<String> domains = priorityCandidates.stream().map(BypassRoute::website).distinct()
+                        .sorted(Comparator.comparing(domain -> !"gemini.google.com".equals(domain)))
+                        .toList();
+                priorityCandidates = DonorDnsUtils.resolveGoogleAiCandidates(domains, googleAiDoh);
+                if (priorityCandidates.isEmpty()) {
+                    throw new GoogleAiRouteSelector.NoHealthyEndpointException(
+                            "Selected Google AI DoH source did not return usable IPs for every Google AI domain.");
+                }
+                // Preferences from the previous source cannot substitute a successful probe.
+                preferredIps = List.of();
+            }
             priorityRedirects = listPlanner.normalizePriorityRedirects(
-                    googleAiRouteSelector.select(priorityCandidates, EnvParser.parse(settings.googleAiPreferredIps()))
+                    googleAiRouteSelector.select(priorityCandidates, preferredIps)
             );
         } catch (GoogleAiRouteSelector.NoHealthyEndpointException exception) {
             if (!googleAiOnly) throw exception;
+            Log.warning(exception.getMessage());
             return new CloudflarePlan(List.of(), List.of(), List.of(), true, false, true);
         }
         List<BypassRoute> redirects = googleAiOnly

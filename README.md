@@ -280,8 +280,15 @@ Previously generated data is removed **ONLY** when both `BLOCK` and `REDIRECT` s
   GeoHideDNS also publishes an EU source at `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/eu/hosts`;
   it can be appended to `REDIRECT` to provide additional IP candidates when the RU servers are unreachable.
   The corresponding official US source is `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/us/hosts`.
+- To try a different Google AI IP source, choose `google_ai_ip_source` in **Actions → Run workflow** and enable
+  `dry_run` to test it. Choose `hosts` for the IPs in `REDIRECT` (GeoHideDNS in this fork), `xbox-dns` for
+  `https://xbox-dns.ru/dns-query`, or `configured` to use the `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` Actions variable
+  from the `DNS` environment or repository. That variable also accepts a public HTTPS DoH URL and controls scheduled
+  runs. An empty variable keeps the existing `REDIRECT` and `DONOR_DNS` behavior.
+  An explicit DoH source must provide a common public IPv4 for all domains in the Google AI layer and pass the
+  Gemini HTTPS probe. The previous source's preferred IPs do not apply to this DoH mode.
 - In Google-AI-only mode, identical enabled rules are retained without rewriting or recreating them on every schedule.
-  If the HTTPS probe finds no usable common address, the run warns and retains existing rules when an active managed
+  If the selected source or HTTPS probe finds no usable common address, the run warns and retains existing rules when an active managed
   Gemini override already exists. The first setup fails if there is no active override to keep.
 - For NextDNS, optional `COMPRESS=true` collapses covered subdomains when preparing desired rewrites.
   It does not purge existing rewrites.

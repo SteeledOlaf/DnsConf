@@ -18,6 +18,14 @@ on:
         required: true
         default: false
         type: boolean
+      google_ai_ip_source:
+        description: Google AI IP source for this run
+        type: choice
+        default: configured
+        options:
+          - configured
+          - hosts
+          - xbox-dns
 
 permissions:
   contents: read
@@ -98,6 +106,7 @@ jobs:
           DONOR_DNS: ${{ vars.DONOR_DNS }}
           COMPRESS: ${{ vars.COMPRESS }}
           CLOUDFLARE_GOOGLE_AI_ONLY: ${{ vars.CLOUDFLARE_GOOGLE_AI_ONLY }}
+          CLOUDFLARE_GOOGLE_AI_IP_SOURCE: ${{ github.event_name == 'workflow_dispatch' && inputs.google_ai_ip_source != 'configured' && inputs.google_ai_ip_source || vars.CLOUDFLARE_GOOGLE_AI_IP_SOURCE }}
           CLOUDFLARE_GOOGLE_AI_PREFERRED_IPS: ${{ vars.CLOUDFLARE_GOOGLE_AI_PREFERRED_IPS }}
           ALLOW_CLEAR: ${{ vars.ALLOW_CLEAR }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.DRY_RUN }}
