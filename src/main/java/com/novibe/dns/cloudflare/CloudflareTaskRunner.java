@@ -18,7 +18,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +29,11 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
 
     private static final int CLOUDFLARE_DNS_POLICY_LIMIT = 500;
     private static final Set<String> GOOGLE_AI_SECTIONS = Set.of("Google AI", "Google Gemini AI");
+    private static final List<String> GEMINI_WEB_DOMAINS = List.of(
+            "gemini.google.com",
+            "geminiweb-pa.clients6.google.com",
+            "geminiweb-pa.clients.google.com"
+    );
     // Keep the GitHub Actions choices in sync with these DnsConfUI donor presets.
     private static final Map<String, String> GOOGLE_AI_DOH_PRESETS = Map.ofEntries(
             Map.entry("geohide-ru", "https://geohide.ru/dns-query"),
@@ -88,6 +92,7 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
         HostsOverrideListsLoader.PrioritizedOverrides loadedRedirects =
                 overrideListsLoader.fetchWebsitesWithPrioritySections(redirectSources, GOOGLE_AI_SECTIONS);
         Set<String> priorityDomains = new HashSet<>(loadedRedirects.priorityDomains());
+        if (googleAiDoh != null) priorityDomains.addAll(GEMINI_WEB_DOMAINS);
         List<BypassRoute> rawRedirects = new ArrayList<>(loadedRedirects.routes().stream()
                 .filter(route -> !googleAiOnly || priorityDomains.contains(route.website()))
                 .toList());
@@ -108,34 +113,22 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
                 .toList();
         List<BypassRoute> priorityRedirects;
         try {
-            List<String> preferredIps = EnvParser.parse(settings.googleAiPreferredIps());
-            if (googleAiDoh != null && !priorityCandidates.isEmpty()) {
-                String sourceLabel = GOOGLE_AI_DOH_PRESETS.containsKey(googleAiSource) ? googleAiSource : "custom";
-                Log.step("Resolve Google AI candidate IPs via " + sourceLabel + " DoH");
-                // Check the main Gemini host first so a suspended resolver fails quickly.
-                List<String> domains = priorityCandidates.stream().map(BypassRoute::website).distinct()
-                        .sorted(Comparator.comparing(domain -> !"gemini.google.com".equals(domain)))
-                        .toList();
-                priorityCandidates = DonorDnsUtils.resolveGoogleAiCandidates(domains, googleAiDoh);
-                if (priorityCandidates.isEmpty()) {
-                    throw new GoogleAiRouteSelector.NoHealthyEndpointException(
-                            "Selected Google AI DoH source did not return usable IPs for every Google AI domain.");
-                }
-                // Preferences from the previous source cannot substitute a successful probe.
-                preferredIps = List.of();
-            }
-            priorityRedirects = listPlanner.normalizePriorityRedirects(
-                    googleAiRouteSelector.select(priorityCandidates, preferredIps)
-            );
+            priorityRedirects = googleAiDoh == null
+                    ? listPlanner.normalizePriorityRedirects(googleAiRouteSelector.select(
+                            priorityCandidates, EnvParser.parse(settings.googleAiPreferredIps())))
+                    : planGeminiDonor(googleAiSource, googleAiDoh, priorityDomains);
         } catch (GoogleAiRouteSelector.NoHealthyEndpointException exception) {
             if (!googleAiOnly) throw exception;
             Log.warning(exception.getMessage());
             return new CloudflarePlan(List.of(), List.of(), List.of(), true, false, true);
         }
+        List<BypassRoute> regularRedirects = googleAiDoh == null ? rawRedirects : rawRedirects.stream()
+                .filter(route -> !priorityDomains.contains(route.website()))
+                .toList();
         List<BypassRoute> redirects = googleAiOnly
                 ? priorityRedirects
                 : listPlanner.includePriorityRedirects(
-                        listPlanner.normalizeRedirects(rawRedirects), priorityRedirects
+                        listPlanner.normalizeRedirects(regularRedirects), priorityRedirects
                 );
 
         if (!googleAiOnly && !blockSources.isEmpty() && blocks.isEmpty()) {
@@ -169,6 +162,26 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
                 googleAiOnly || blockSources.isEmpty() || redirectSources.isEmpty(),
                 false
         );
+    }
+
+    private List<BypassRoute> planGeminiDonor(String source, String doh, Set<String> priorityDomains) {
+        String sourceLabel = GOOGLE_AI_DOH_PRESETS.containsKey(source) ? source : "custom";
+        Log.step("Resolve Gemini web candidate IPs via " + sourceLabel + " DoH");
+        List<BypassRoute> candidates = DonorDnsUtils.resolveGoogleAiCandidates(GEMINI_WEB_DOMAINS, doh);
+        if (candidates.isEmpty()) {
+            throw new GoogleAiRouteSelector.NoHealthyEndpointException(
+                    "Selected DoH source did not return usable IPs for every Gemini web domain.");
+        }
+        // The donor must pass a live probe; prior hosts-file preferences do not qualify it.
+        List<BypassRoute> gemini = googleAiRouteSelector.select(candidates, List.of());
+        Set<String> otherDomains = new HashSet<>(priorityDomains);
+        otherDomains.removeAll(GEMINI_WEB_DOMAINS);
+        List<BypassRoute> preserved = ruleService.activeInlineOverrides(otherDomains);
+        Log.common("Gemini donor: %s domains selected; %s other Google AI overrides carried forward."
+                .formatted(gemini.size(), preserved.size()));
+        List<BypassRoute> routes = new ArrayList<>(gemini);
+        routes.addAll(preserved);
+        return listPlanner.normalizePriorityRedirects(routes);
     }
 
     @Override

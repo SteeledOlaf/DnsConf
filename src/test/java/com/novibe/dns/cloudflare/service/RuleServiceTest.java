@@ -1,5 +1,6 @@
 package com.novibe.dns.cloudflare.service;
 
+import com.novibe.common.base_structures.BypassRoute;
 import com.novibe.common.base_structures.DnsProfile;
 import com.novibe.common.config.AppSettings;
 import com.novibe.dns.cloudflare.http.CloudflareRuleClient;
@@ -10,13 +11,33 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class RuleServiceTest {
+
+    @Test
+    void carriesForwardOnlyActiveOwnedInlineOverridesInPrecedenceOrder() {
+        OwnershipMarker marker = ownershipMarker();
+        CloudflareRuleClient client = mock(CloudflareRuleClient.class);
+        GatewayRuleDto winner = overrideRule("winner", 3, "notebooklm.google.com", "192.0.2.3");
+        winner.setDescription(marker.description());
+        GatewayRuleDto later = overrideRule("later", 4, "notebooklm.google.com", "192.0.2.4");
+        later.setDescription(marker.description());
+        GatewayRuleDto disabled = overrideRule("disabled", 1, "notebooklm.google.com", "192.0.2.1");
+        disabled.setDescription(marker.description());
+        disabled.setEnabled(false);
+        GatewayRuleDto foreign = overrideRule("foreign", 2, "notebooklm.google.com", "192.0.2.2");
+        when(client.getRules()).thenReturn(List.of(later, foreign, winner, disabled));
+        assertEquals(List.of(new BypassRoute("192.0.2.3", "notebooklm.google.com")),
+                new RuleService(client, marker).activeInlineOverrides(Set.of("notebooklm.google.com")));
+    }
 
     @Test
     void unchangedEnabledOverridesNeedNoCloudflareWrites() {

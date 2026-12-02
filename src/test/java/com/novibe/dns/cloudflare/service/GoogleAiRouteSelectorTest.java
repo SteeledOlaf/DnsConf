@@ -155,6 +155,16 @@ class GoogleAiRouteSelectorTest {
                 "HTTP/1.1 302 Found\r\nLocation: https://accounts.google.com/ServiceLogin\r\n\r\n"));
     }
 
+    @Test
+    void rejectsSuccessfulStatusWithAVisibleUnsupportedRegionMessage() {
+        assertEquals(REJECTED, GoogleAiRouteSelector.classifyResponse(
+                "HTTP/1.1 200 OK\r\n\r\n<main>Gemini is currently not supported in your location.</main>"));
+        assertEquals(REJECTED, GoogleAiRouteSelector.classifyResponse(
+                "HTTP/1.1 200 OK\r\n\r\n<main>Gemini пока не поддерживается в вашей стране.</main>"));
+        assertEquals(HEALTHY, GoogleAiRouteSelector.classifyResponse(
+                "HTTP/1.1 200 OK\r\n\r\n<script>const fallback='Gemini is not available in your country';</script><main>Gemini</main>"));
+    }
+
     private static GoogleAiRouteSelector.EndpointStatus status(boolean healthy) {
         return healthy ? HEALTHY : UNREACHABLE;
     }

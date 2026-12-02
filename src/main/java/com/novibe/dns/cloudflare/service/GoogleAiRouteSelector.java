@@ -28,12 +28,17 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 
 /** Retains all source candidates until a reachable endpoint has been selected. */
 @Service
 public class GoogleAiRouteSelector {
     private static final String GEMINI_HOST = "gemini.google.com";
     private static final int TIMEOUT_MS = 5_000;
+    private static final Pattern REGION_REJECTION = Pattern.compile(
+            "gemini (?:(?:is )?(?:currently )?not (?:yet )?|isn['’]t (?:currently )?)"
+                    + "(?:available|supported) in your (?:country|region|location)"
+                    + "|gemini (?:пока )?не (?:поддерживается|доступен) в вашей стране");
     private final EndpointProbe probe;
 
     @Autowired
@@ -131,10 +136,11 @@ public class GoogleAiRouteSelector {
                 tls.startHandshake();
                 String path = GEMINI_HOST.equals(host) ? "/app" : "/";
                 String request = "GET " + path + " HTTP/1.1\r\nHost: " + host
-                        + "\r\nConnection: close\r\nUser-Agent: DnsConf-Health/1.0\r\n\r\n";
+                        + "\r\nAccept-Language: en-US,en;q=0.9\r\nConnection: close\r\n"
+                        + "User-Agent: DnsConf-Health/1.0\r\n\r\n";
                 tls.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
                 byte[] prefix = readResponsePrefix(tls.getInputStream());
-                String response = new String(prefix, StandardCharsets.ISO_8859_1);
+                String response = new String(prefix, StandardCharsets.UTF_8);
                 int lineEnd = response.indexOf("\r\n");
                 String statusLine = lineEnd < 0 ? "malformed response" : response.substring(0, Math.min(lineEnd, 100));
                 Log.common("Google AI HTTP status at " + ip + ": " + statusLine
@@ -209,7 +215,8 @@ public class GoogleAiRouteSelector {
                 .replaceAll("(?is)<style\\b[^>]*>.*?(?:</style>|\\z)", " ")
                 .replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ")
                 .toLowerCase(java.util.Locale.ROOT);
-        if (visible.contains("our systems have detected unusual traffic")) return EndpointStatus.REJECTED;
+        if (visible.contains("our systems have detected unusual traffic")
+                || REGION_REJECTION.matcher(visible).find()) return EndpointStatus.REJECTED;
         if ("200".equals(status[1])) return EndpointStatus.HEALTHY;
         // Reaching the normal Google sign-in endpoint is valid; do not follow it or send cookies.
         if ("302".equals(status[1]) || "303".equals(status[1])) {

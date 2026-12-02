@@ -264,7 +264,7 @@ Previously generated data is removed **ONLY** when both `BLOCK` and `REDIRECT` s
   generation is preserved. These priority entries override `EXCLUDE_REDIRECT` and may reuse lower-priority managed
   slots when necessary.
 - Google AI routes (`# Google AI` or `# Google Gemini AI`) retain all source IP candidates until selection.
-  One common source IP is selected for the whole Google AI domain set. If there is no common candidate, the plan
+  In hosts mode, one common source IP is selected for the whole Google AI domain set. If there is no common candidate, the plan
   fails before changing Cloudflare instead of silently using different exits for related API calls.
   Each common endpoint is checked using HTTPS with SNI and certificate/hostname validation. For Gemini the probe
   requests `/app`, rejects HTTP 429, `/sorry/` redirects, explicit unusual-traffic pages and server errors.
@@ -287,8 +287,10 @@ Previously generated data is removed **ONLY** when both `BLOCK` and `REDIRECT` s
   The `configured` choice and scheduled runs use the `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` Actions variable from
   the `DNS` environment or repository. It accepts a preset name, `hosts`, or a public HTTPS DoH URL.
   An empty variable keeps the existing `REDIRECT` and `DONOR_DNS` behavior.
-  An explicit DoH source must provide a common public IPv4 for all domains in the Google AI layer and pass the
-  Gemini HTTPS probe. The previous source's preferred IPs do not apply to this DoH mode.
+  An explicit DoH source must provide a common public IPv4 for `gemini.google.com`,
+  `geminiweb-pa.clients6.google.com`, and `geminiweb-pa.clients.google.com` and pass the Gemini HTTPS probe.
+  Other Google AI domains from `REDIRECT` retain their existing managed inline overrides. Dry runs read these
+  Cloudflare rules without writing changes. Hosts-file IP preferences do not apply to this DoH mode.
 - In Google-AI-only mode, identical enabled rules are retained without rewriting or recreating them on every schedule.
   If the selected source or HTTPS probe finds no usable common address, the run warns and retains existing rules when an active managed
   Gemini override already exists. The first setup fails if there is no active override to keep.

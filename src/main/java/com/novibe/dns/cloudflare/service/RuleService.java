@@ -1,5 +1,6 @@
 package com.novibe.dns.cloudflare.service;
 
+import com.novibe.common.base_structures.BypassRoute;
 import com.novibe.common.util.Log;
 import com.novibe.dns.cloudflare.http.CloudflareRuleClient;
 import com.novibe.dns.cloudflare.http.dto.request.CreateRuleRequest;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +149,30 @@ public class RuleService {
 
     public List<GatewayRuleDto> obtainExistingRules() {
         return cloudflareRuleClient.getRules();
+    }
+
+    public List<BypassRoute> activeInlineOverrides(Set<String> domains) {
+        if (domains.isEmpty()) return List.of();
+        Map<String, String> domainsByClause = new LinkedHashMap<>();
+        domains.stream().sorted().forEach(domain -> domainsByClause.put(inlineDomainClause(domain), domain));
+        Map<String, String> matched = new LinkedHashMap<>();
+        List<GatewayRuleDto> rules = managedRules(obtainExistingRules()).stream()
+                .filter(rule -> rule.isEnabled() && "override".equals(rule.getAction())
+                        && rule.getTraffic() != null && rule.getRuleSettings() != null
+                        && rule.getRuleSettings().getOverrideIps() != null
+                        && rule.getRuleSettings().getOverrideIps().size() == 1)
+                .sorted(Comparator.comparingInt(GatewayRuleDto::getPrecedence))
+                .toList();
+        for (GatewayRuleDto rule : rules) {
+            String ip = rule.getRuleSettings().getOverrideIps().getFirst();
+            for (String clause : rule.getTraffic().split(" or ")) {
+                String domain = domainsByClause.get(clause);
+                if (domain != null) matched.putIfAbsent(domain, ip);
+            }
+        }
+        return matched.entrySet().stream()
+                .map(entry -> new BypassRoute(entry.getValue(), entry.getKey()))
+                .toList();
     }
 
     public boolean hasActiveGeminiOverride(Collection<GatewayRuleDto> managedRules) {
@@ -326,7 +353,7 @@ public class RuleService {
         StringBuilder current = new StringBuilder();
         int currentValues = 0;
         for (String domain : domains.stream().distinct().sorted().toList()) {
-            String clause = "any(dns.domains[*] == \"" + escapeExpressionString(domain) + "\")";
+            String clause = inlineDomainClause(domain);
             int separatorLength = current.isEmpty() ? 0 : 4;
             if (!current.isEmpty() && (currentValues >= MAX_INLINE_VALUES
                     || current.length() + separatorLength + clause.length() > MAX_INLINE_TRAFFIC_LENGTH)) {
@@ -340,6 +367,10 @@ public class RuleService {
         }
         expressions.add(current.toString());
         return List.copyOf(expressions);
+    }
+
+    private static String inlineDomainClause(String domain) {
+        return "any(dns.domains[*] == \"" + escapeExpressionString(domain) + "\")";
     }
 
     private static String escapeExpressionString(String value) {

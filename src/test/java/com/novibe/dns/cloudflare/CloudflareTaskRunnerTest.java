@@ -7,6 +7,7 @@ import com.novibe.common.data_sources.ExcludeRedirectSettingsLoader;
 import com.novibe.common.data_sources.HostsBlockListsLoader;
 import com.novibe.common.data_sources.HostsOverrideListsLoader;
 import com.novibe.common.service.ExcludeRedirectCheckService;
+import com.novibe.common.util.DonorDnsUtils;
 import com.novibe.dns.cloudflare.service.CloudflareListPlanner;
 import com.novibe.dns.cloudflare.service.GoogleAiRouteSelector;
 import com.novibe.dns.cloudflare.service.OwnershipMarker;
@@ -15,6 +16,7 @@ import com.novibe.dns.cloudflare.http.dto.response.rule.GatewayRuleDto;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -80,6 +82,45 @@ class CloudflareTaskRunnerTest {
                 plan.redirects().stream().map(BypassRoute::website).toList());
         assertEquals(plan.priorityRedirects(), plan.redirects());
         assertEquals("192.0.2.3", plan.redirects().getFirst().ip());
+    }
+
+    @Test
+    void explicitDohOnlyReplacesGeminiWebAndKeepsOtherActiveAiOverrides() {
+        AppSettings settings = AppSettings.from(Map.of(
+                "DNS", "cloudflare", "CLIENT_ID", "account", "AUTH_SECRET", "secret",
+                "REDIRECT", "redirect-source", "CLOUDFLARE_GOOGLE_AI_ONLY", "true",
+                "CLOUDFLARE_GOOGLE_AI_IP_SOURCE", "magicdns"
+        ));
+        RuleService rules = mock(RuleService.class);
+        GoogleAiRouteSelector selector = mock(GoogleAiRouteSelector.class);
+        HostsOverrideListsLoader loader = mock(HostsOverrideListsLoader.class);
+        CloudflareListPlanner planner = new CloudflareListPlanner(null, null);
+        CloudflareTaskRunner runner = new CloudflareTaskRunner(null, rules, planner, selector);
+        runner.setSettings(settings);
+        runner.setDnsProfile(new DnsProfile("CLOUDFLARE", "account", "secret", 1, null));
+        runner.setOverrideListsLoader(loader);
+
+        BypassRoute currentNotebook = new BypassRoute("192.0.2.1", "notebooklm.google.com");
+        when(loader.fetchWebsitesWithPrioritySections(anyList(), anySet())).thenReturn(
+                new HostsOverrideListsLoader.PrioritizedOverrides(List.of(currentNotebook),
+                        Set.of(currentNotebook.website())));
+        when(rules.activeInlineOverrides(Set.of(currentNotebook.website()))).thenReturn(List.of(currentNotebook));
+        List<String> geminiDomains = List.of("gemini.google.com", "geminiweb-pa.clients6.google.com",
+                "geminiweb-pa.clients.google.com");
+        List<BypassRoute> newGemini = geminiDomains.stream().map(domain -> new BypassRoute("192.0.2.3", domain)).toList();
+        when(selector.select(newGemini, List.of())).thenReturn(newGemini);
+
+        try (var donor = mockStatic(DonorDnsUtils.class)) {
+            donor.when(() -> DonorDnsUtils.resolveGoogleAiCandidates(geminiDomains,
+                    "https://dns.magicdns.ru/dns-query")).thenReturn(newGemini);
+
+            CloudflarePlan plan = runner.plan();
+            assertEquals(4, plan.redirects().size());
+            assertTrue(plan.redirects().containsAll(newGemini));
+            assertTrue(plan.redirects().contains(currentNotebook));
+        }
+        verify(rules).activeInlineOverrides(Set.of(currentNotebook.website()));
+        verifyNoMoreInteractions(rules);
     }
 
     private static final class FailingBlockLoader extends HostsBlockListsLoader {
