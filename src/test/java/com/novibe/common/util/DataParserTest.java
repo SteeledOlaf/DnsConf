@@ -9,14 +9,16 @@ class DataParserTest {
 
     @Test
     void parsesHostsEntryAndInlineComment() {
-        HostsLine line = DataParser.parseHostsLine("0.0.0.0 www.example.com # comment");
+        HostsLine line = DataParser.parseHostsLine("0.0.0.0 www.example.com # comment").getFirst();
         assertNotNull(line);
         assertEquals("0.0.0.0", line.ip());
         assertEquals("example.com", line.domain());
     }
 
     @Test
-    void rejectsThreeColumnEntry() {
-        assertNull(DataParser.parseHostsLine("0.0.0.0 one.example two.example"));
+    void acceptsMultipleDomainsOnOneHostsLine() {
+        assertEquals(java.util.List.of("one.example", "two.example"),
+                DataParser.parseHostsLine(" 0.0.0.0 one.example two.example ")
+                        .stream().map(HostsLine::domain).toList());
     }
 }

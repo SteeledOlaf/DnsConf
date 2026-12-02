@@ -61,10 +61,10 @@ public class HostsOverrideListsLoader extends ListLoader<BypassRoute> {
             }
             if (!insideSection) continue;
 
-            HostsLine hostsLine = DataParser.parseHostsLine(stripped.toLowerCase(Locale.ROOT));
-            if (hostsLine != null && hostsLine.hasIpAndDomain()
-                    && !HostsBlockListsLoader.isBlockIp(hostsLine.ip())) {
-                domains.add(hostsLine.domain());
+            for (HostsLine hostsLine : DataParser.parseHostsLine(stripped.toLowerCase(Locale.ROOT))) {
+                if (hostsLine.hasIpAndDomain() && !HostsBlockListsLoader.isBlockIp(hostsLine.ip())) {
+                    domains.add(hostsLine.domain());
+                }
             }
         }
         return Set.copyOf(domains);

@@ -3,6 +3,7 @@ package com.novibe.common.util;
 import com.novibe.common.base_structures.BypassRoute;
 import com.novibe.common.base_structures.DnsProfile;
 import com.novibe.common.exception.UserInputException;
+import com.novibe.common.exception.ProfileSetupException;
 import com.novibe.common.security.NetworkTargetPolicy;
 import org.xbill.DNS.ARecord;
 import org.xbill.DNS.Address;
@@ -20,11 +21,15 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.SequencedSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 public class DonorDnsUtils {
 
@@ -32,25 +37,36 @@ public class DonorDnsUtils {
         Resolver dnsResolver = getDnsResolver(dnsProfile);
         dnsResolver.setTimeout(Duration.ofSeconds(5));
         try (ExecutorService executor = Executors.newFixedThreadPool(32)) {
-            List<Future<?>> tasks = new ArrayList<>();
+            List<Replacement> tasks = new ArrayList<>();
             for (BypassRoute bypassRoute : bypassRoutes) {
-                tasks.add(executor.submit(() -> replaceIp(bypassRoute, dnsResolver)));
+                tasks.add(new Replacement(bypassRoute.website(), executor.submit(() -> replaceIp(bypassRoute, dnsResolver))));
             }
-            for (Future<?> task : tasks) task.get();
+            for (Replacement replacement : tasks) {
+                try {
+                    replacement.task().get();
+                } catch (ExecutionException exception) {
+                    throw new ProfileSetupException("Failed to replace donor DNS IP for " + replacement.domain(),
+                            exception.getCause());
+                }
+            }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Donor DNS resolution was interrupted", exception);
-        } catch (ExecutionException exception) {
-            throw new IllegalStateException("Donor DNS resolution failed", exception.getCause());
+            throw new ProfileSetupException("Donor DNS resolution was interrupted", exception);
         }
     }
 
     private static void replaceIp(BypassRoute bypassRoute, Resolver dnsResolver) {
-        String donorIp = fetchDonorIp(bypassRoute.website(), dnsResolver);
-        if (donorIp != null && !bypassRoute.ip().equals(donorIp)) {
+        String donorIp = chooseIp(bypassRoute.ip(), fetchDonorIps(bypassRoute.website(), dnsResolver));
+        if (!bypassRoute.ip().equals(donorIp)) {
             Log.common("Changed IP for %s: %s -> %s".formatted(bypassRoute.website(), bypassRoute.ip(), donorIp));
             bypassRoute.ip(donorIp);
         }
+    }
+
+    private record Replacement(String domain, Future<?> task) {}
+
+    static String chooseIp(String currentIp, SequencedSet<String> donorIps) {
+        return donorIps.isEmpty() || donorIps.contains(currentIp) ? currentIp : donorIps.getFirst();
     }
 
     private static Resolver getDnsResolver(DnsProfile dnsProfile) {
@@ -73,18 +89,18 @@ public class DonorDnsUtils {
         }
     }
 
-    private static String fetchDonorIp(String domain, Resolver resolver) {
+    private static SequencedSet<String> fetchDonorIps(String domain, Resolver resolver) {
         try {
             Lookup lookup = new Lookup(domain, Type.A);
             lookup.setResolver(resolver);
             Record[] records = lookup.run();
-            if (records != null && records.length > 0) {
-                return ((ARecord) records[0]).getAddress().getHostAddress();
-            }
-            return null;
+            if (records == null) return new LinkedHashSet<>();
+            return Arrays.stream(records).filter(ARecord.class::isInstance)
+                    .map(record -> ((ARecord) record).getAddress().getHostAddress())
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
         } catch (TextParseException exception) {
             Log.fail("Invalid domain address: " + domain);
-            return null;
+            return new LinkedHashSet<>();
         }
     }
 }

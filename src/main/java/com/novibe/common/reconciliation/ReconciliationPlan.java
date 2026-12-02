@@ -10,6 +10,10 @@ public interface ReconciliationPlan {
 
     boolean clearsConfiguration();
 
+    default boolean preservesExistingConfiguration() {
+        return false;
+    }
+
     default List<String> summary() {
         return List.of(
                 "Desired block entries: " + blockEntries(),

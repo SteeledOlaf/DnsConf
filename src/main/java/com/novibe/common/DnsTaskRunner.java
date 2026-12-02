@@ -34,6 +34,6 @@ public abstract class DnsTaskRunner<P extends ReconciliationPlan> implements Dns
             return;
         }
         apply(reconciliationPlan);
-        finishMessage();
+        if (!reconciliationPlan.preservesExistingConfiguration()) finishMessage();
     }
 }

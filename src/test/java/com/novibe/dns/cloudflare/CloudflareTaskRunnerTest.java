@@ -10,6 +10,8 @@ import com.novibe.common.service.ExcludeRedirectCheckService;
 import com.novibe.dns.cloudflare.service.CloudflareListPlanner;
 import com.novibe.dns.cloudflare.service.GoogleAiRouteSelector;
 import com.novibe.dns.cloudflare.service.OwnershipMarker;
+import com.novibe.dns.cloudflare.service.RuleService;
+import com.novibe.dns.cloudflare.http.dto.response.rule.GatewayRuleDto;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,8 +19,30 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.*;
 
 class CloudflareTaskRunnerTest {
+
+    @Test
+    void deferredUpdateReadsExistingRuleWithoutWritingAndFailsIfThereIsNothingToKeep() {
+        RuleService rules = mock(RuleService.class);
+        GatewayRuleDto current = new GatewayRuleDto();
+        List<GatewayRuleDto> existing = List.of(current);
+        when(rules.obtainExistingRules()).thenReturn(existing);
+        when(rules.managedRules(existing)).thenReturn(existing);
+        when(rules.hasActiveGeminiOverride(existing)).thenReturn(true, false);
+        CloudflareTaskRunner runner = new CloudflareTaskRunner(null, rules, null, null);
+        CloudflarePlan deferred = new CloudflarePlan(List.of(), List.of(), List.of(), true, false, true);
+
+        runner.apply(deferred);
+        assertThrows(IllegalStateException.class, () -> runner.apply(deferred));
+
+        verify(rules, times(2)).obtainExistingRules();
+        verify(rules, times(2)).managedRules(existing);
+        verify(rules, times(2)).hasActiveGeminiOverride(existing);
+        verifyNoMoreInteractions(rules);
+    }
 
     @Test
     void googleAiOnlyModePlansNoBlocksOrOtherRedirects() {

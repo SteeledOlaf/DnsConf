@@ -76,7 +76,7 @@ public class GoogleAiRouteSelector {
                     .filter(ip -> healthy.get(ip) == EndpointStatus.UNREACHABLE).findFirst().orElse(null);
         }
         if (chosen == null) {
-            throw new IllegalStateException("No acceptable common Google AI endpoint; existing Cloudflare configuration was preserved.");
+            throw new NoHealthyEndpointException();
         }
         List<BypassRoute> selected = new ArrayList<>();
         for (String domain : candidates.keySet()) selected.add(new BypassRoute(chosen, domain));
@@ -137,14 +137,39 @@ public class GoogleAiRouteSelector {
                 String response = new String(prefix, StandardCharsets.ISO_8859_1);
                 int lineEnd = response.indexOf("\r\n");
                 String statusLine = lineEnd < 0 ? "malformed response" : response.substring(0, Math.min(lineEnd, 100));
-                Log.common("Google AI HTTP status at " + ip + ": " + statusLine);
+                Log.common("Google AI HTTP status at " + ip + ": " + statusLine
+                        + " (" + redirectCategory(response) + ")");
                 return classifyResponse(response);
             }
-        } catch (IOException | IllegalArgumentException exception) {
+        } catch (javax.net.ssl.SSLException | IllegalArgumentException exception) {
+            Log.common("Google AI probe rejected " + ip + ": " + exception.getClass().getSimpleName());
+            return EndpointStatus.REJECTED;
+        } catch (IOException exception) {
             Log.common("Google AI application probe failed for %s at %s: %s".formatted(
                     host, ip, exception.getClass().getSimpleName()));
             return EndpointStatus.UNREACHABLE;
         }
+    }
+
+    private static String redirectCategory(String response) {
+        int end = response.indexOf("\r\n\r\n");
+        if (end < 0) return "incomplete headers";
+        for (String line : response.substring(0, end).split("\r\n")) {
+            if (!line.regionMatches(true, 0, "Location:", 0, 9)) continue;
+            try {
+                URI target = URI.create("https://" + GEMINI_HOST + "/app").resolve(line.substring(9).strip());
+                String path = target.getPath();
+                if (path != null && (path.equals("/sorry") || path.startsWith("/sorry/"))) return "Google challenge";
+                if (target.getQuery() != null && target.getQuery().contains("location=unsupported")) return "unsupported region";
+                if ("accounts.google.com".equals(target.getHost())) return "Google sign-in";
+                if ("consent.google.com".equals(target.getHost())) return "Google consent";
+                if (GEMINI_HOST.equals(target.getHost())) return "Gemini redirect";
+            } catch (IllegalArgumentException ignored) {
+                return "invalid redirect";
+            }
+            return "other redirect";
+        }
+        return "no redirect";
     }
 
     static byte[] readResponsePrefix(InputStream input) throws IOException {
@@ -204,6 +229,12 @@ public class GoogleAiRouteSelector {
     }
 
     enum EndpointStatus { HEALTHY, UNREACHABLE, REJECTED }
+
+    public static final class NoHealthyEndpointException extends IllegalStateException {
+        private NoHealthyEndpointException() {
+            super("No common Google AI endpoint passed the application probe.");
+        }
+    }
 
     @FunctionalInterface
     interface EndpointProbe {

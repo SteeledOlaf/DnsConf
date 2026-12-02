@@ -9,7 +9,8 @@ public record CloudflarePlan(List<String> blocks,
                              List<BypassRoute> redirects,
                              List<BypassRoute> priorityRedirects,
                              boolean googleAiOnly,
-                             boolean clearsConfiguration) implements ReconciliationPlan {
+                             boolean clearsConfiguration,
+                             boolean preservesExistingConfiguration) implements ReconciliationPlan {
 
     public CloudflarePlan {
         blocks = List.copyOf(blocks);
@@ -25,5 +26,13 @@ public record CloudflarePlan(List<String> blocks,
     @Override
     public int redirectEntries() {
         return redirects.size();
+    }
+
+    @Override
+    public List<String> summary() {
+        if (preservesExistingConfiguration) {
+            return List.of("Google AI update deferred: no common endpoint passed the application probe.");
+        }
+        return ReconciliationPlan.super.summary();
     }
 }

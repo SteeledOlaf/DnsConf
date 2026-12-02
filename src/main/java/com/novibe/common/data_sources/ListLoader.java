@@ -20,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,6 +31,7 @@ import java.util.stream.Collectors;
 public abstract class ListLoader<T> {
 
     private static final long MAX_LIST_BYTES = 50L * 1024 * 1024;
+    private static final int MAX_ATTEMPTS = 3;
     private HttpClient client;
 
     protected abstract T toObject(HostsLine hostsLine);
@@ -51,7 +51,7 @@ public abstract class ListLoader<T> {
                 .filter(line -> !DataParser.isComment(line))
                 .map(String::toLowerCase)
                 .map(DataParser::parseHostsLine)
-                .filter(Objects::nonNull)
+                .flatMap(List::stream)
                 .filter(filterRelatedLines())
                 .map(this::toObject)
                 .distinct()
@@ -83,16 +83,29 @@ public abstract class ListLoader<T> {
                 .timeout(Duration.ofSeconds(60))
                 .GET()
                 .build();
-        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            response.body().close();
-            throw new IOException("List source returned HTTP %s: %s".formatted(response.statusCode(), uri.getHost()));
+        for (int attempt = 1; ; attempt++) {
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream input = response.body()) {
+                NetworkTargetPolicy.requirePublicHttps(response.uri());
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                            new LimitedInputStream(input, MAX_LIST_BYTES), StandardCharsets.UTF_8))) {
+                        return reader.lines().toList();
+                    }
+                }
+                if (attempt == MAX_ATTEMPTS || (status != 429 && status < 500)) {
+                    throw new IOException("List source returned HTTP %s: %s".formatted(status, uri.getHost()));
+                }
+                Log.common("List source %s returned HTTP %s; retrying (%s/%s)"
+                        .formatted(uri.getHost(), status, attempt + 1, MAX_ATTEMPTS));
+            }
+            Thread.sleep(retryDelay());
         }
-        NetworkTargetPolicy.requirePublicHttps(response.uri());
-        try (InputStream body = new LimitedInputStream(response.body(), MAX_LIST_BYTES);
-             BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
-            return reader.lines().toList();
-        }
+    }
+
+    protected Duration retryDelay() {
+        return Duration.ofSeconds(5);
     }
 
     private static final class LimitedInputStream extends FilterInputStream {

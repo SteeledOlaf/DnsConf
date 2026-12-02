@@ -325,6 +325,10 @@ https://www.youtube.com/watch?v=vbAXM_xAL5I
   `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/eu/hosts`.
   Официальный US-список: `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/us/hosts`.
 - В режиме Google-AI-only неизменившиеся активные правила сохраняются без перезаписи на каждом запуске по расписанию.
+  Если HTTPS-проверка не находит подходящего общего адреса, запуск с действующим правилом Gemini завершится с
+  предупреждением и сохранит правила. При первой настройке без действующего правила запуск завершится ошибкой.
+- Для NextDNS опциональная переменная `COMPRESS=true` объединяет подходящие поддомены при подготовке новых записей.
+  Текущие записи остаются в профиле.
 - Команда `python scripts/probe_google_ai_dns.py https://us.geohide.ru/dns-query --check-gemini` проверяет DoH-ответы
   провайдера и анонимный ответ `/app`. Cookies браузера не отправляются, капча не решается.
   GeoHideDNS проксирует только поддерживаемые им домены. DNS-подмена не заставит его сервер обслуживать вход Google,

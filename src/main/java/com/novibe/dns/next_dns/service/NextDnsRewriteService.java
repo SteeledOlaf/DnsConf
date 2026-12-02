@@ -2,8 +2,9 @@ package com.novibe.dns.next_dns.service;
 
 import com.novibe.common.base_structures.BypassRoute;
 import com.novibe.common.service.ExcludeRedirectCheckService;
+import com.novibe.common.config.AppSettings;
+import com.novibe.common.util.HostsCompressor;
 import com.novibe.common.util.Log;
-import com.novibe.dns.next_dns.http.NextDnsRateLimitedApiProcessor;
 import com.novibe.dns.next_dns.http.NextDnsRewriteClient;
 import com.novibe.dns.next_dns.http.dto.request.CreateRewriteDto;
 import com.novibe.dns.next_dns.http.dto.response.rewrite.RewriteDto;
@@ -23,6 +24,7 @@ public class NextDnsRewriteService {
 
     private final NextDnsRewriteClient nextDnsRewriteClient;
     private final ExcludeRedirectCheckService excludeRedirectCheckService;
+    private final AppSettings settings;
 
     public void reconcile(List<BypassRoute> overrides) {
         Map<String, CreateRewriteDto> desired = buildDesired(overrides);
@@ -34,7 +36,7 @@ public class NextDnsRewriteService {
                 .filter(rewrite -> excludeRedirectCheckService.shouldExclude(rewrite.name()))
                 .map(RewriteDto::id)
                 .toList();
-        NextDnsRateLimitedApiProcessor.callApi(excludedIds, nextDnsRewriteClient::deleteRewriteById);
+        nextDnsRewriteClient.deleteRewritesByIds(excludedIds);
         desired.keySet().removeIf(excludeRedirectCheckService::shouldExclude);
 
         List<CreateRewriteDto> additions = new ArrayList<>();
@@ -46,12 +48,20 @@ public class NextDnsRewriteService {
                 replaceWithRollback(current, request);
             }
         }
-        NextDnsRateLimitedApiProcessor.callApi(additions, nextDnsRewriteClient::saveRewrite);
+        nextDnsRewriteClient.saveRewrites(additions);
     }
 
     public Map<String, CreateRewriteDto> buildDesired(List<BypassRoute> overrides) {
+        List<BypassRoute> candidates = overrides;
+        if (settings.compressNextDnsHosts()) {
+            candidates = new ArrayList<>();
+            for (BypassRoute route : overrides) {
+                if (!excludeRedirectCheckService.shouldExclude(route.website())) candidates.add(route);
+            }
+            HostsCompressor.compress(candidates);
+        }
         Map<String, CreateRewriteDto> desired = new LinkedHashMap<>();
-        overrides.forEach(route -> desired.putIfAbsent(
+        candidates.forEach(route -> desired.putIfAbsent(
                 route.website(), new CreateRewriteDto(route.website(), route.ip())
         ));
         return desired;
@@ -59,13 +69,13 @@ public class NextDnsRewriteService {
 
     private void replaceWithRollback(RewriteDto current, CreateRewriteDto replacement) {
         Log.io("Replacing changed NextDNS rewrite: " + current.name());
-        NextDnsRateLimitedApiProcessor.callApi(List.of(current.id()), nextDnsRewriteClient::deleteRewriteById);
+        nextDnsRewriteClient.deleteRewritesByIds(List.of(current.id()));
         try {
-            NextDnsRateLimitedApiProcessor.callApi(List.of(replacement), nextDnsRewriteClient::saveRewrite);
+            nextDnsRewriteClient.saveRewrites(List.of(replacement));
         } catch (RuntimeException replacementFailure) {
             try {
                 CreateRewriteDto rollback = new CreateRewriteDto(current.name(), current.content());
-                NextDnsRateLimitedApiProcessor.callApi(List.of(rollback), nextDnsRewriteClient::saveRewrite);
+                nextDnsRewriteClient.saveRewrites(List.of(rollback));
             } catch (RuntimeException rollbackFailure) {
                 replacementFailure.addSuppressed(rollbackFailure);
             }
@@ -81,6 +91,6 @@ public class NextDnsRewriteService {
     public void removeAll() {
         List<String> ids = getExistingRewrites().stream().map(RewriteDto::id).toList();
         Log.io("Removing rewrites from NextDNS");
-        NextDnsRateLimitedApiProcessor.callApi(ids, nextDnsRewriteClient::deleteRewriteById);
+        nextDnsRewriteClient.deleteRewritesByIds(ids);
     }
 }

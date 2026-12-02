@@ -148,6 +148,15 @@ public class RuleService {
         return cloudflareRuleClient.getRules();
     }
 
+    public boolean hasActiveGeminiOverride(Collection<GatewayRuleDto> managedRules) {
+        return managedRules.stream().anyMatch(rule -> rule.isEnabled()
+                && "override".equals(rule.getAction())
+                && rule.getRuleSettings() != null
+                && rule.getRuleSettings().getOverrideIps() != null
+                && !rule.getRuleSettings().getOverrideIps().isEmpty()
+                && containsAnyDomain(rule.getTraffic(), Set.of("gemini.google.com")));
+    }
+
     public List<GatewayRuleDto> managedRules(Collection<GatewayRuleDto> rules) {
         return rules.stream()
                 .filter(rule -> rule.getName() != null && rule.getName().startsWith(RULES_LIST_NAME_PREFIX))

@@ -22,6 +22,10 @@ public class Log {
         IO.println(msg);
     }
 
+    public static void warning(String msg) {
+        IO.println(("true".equals(System.getenv("GITHUB_ACTIONS")) ? "::warning::" : "WARNING: ") + msg);
+    }
+
     public static void progress(String msg) {
         IO.print(msg + "\r");
     }

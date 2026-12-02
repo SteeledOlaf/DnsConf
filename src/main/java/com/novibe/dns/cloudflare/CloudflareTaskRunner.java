@@ -80,9 +80,15 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
         List<BypassRoute> priorityCandidates = rawRedirects.stream()
                 .filter(route -> priorityDomains.contains(route.website()))
                 .toList();
-        List<BypassRoute> priorityRedirects = listPlanner.normalizePriorityRedirects(
-                googleAiRouteSelector.select(priorityCandidates, EnvParser.parse(settings.googleAiPreferredIps()))
-        );
+        List<BypassRoute> priorityRedirects;
+        try {
+            priorityRedirects = listPlanner.normalizePriorityRedirects(
+                    googleAiRouteSelector.select(priorityCandidates, EnvParser.parse(settings.googleAiPreferredIps()))
+            );
+        } catch (GoogleAiRouteSelector.NoHealthyEndpointException exception) {
+            if (!googleAiOnly) throw exception;
+            return new CloudflarePlan(List.of(), List.of(), List.of(), true, false, true);
+        }
         List<BypassRoute> redirects = googleAiOnly
                 ? priorityRedirects
                 : listPlanner.includePriorityRedirects(
@@ -117,7 +123,8 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
                 redirects,
                 priorityRedirects,
                 googleAiOnly,
-                googleAiOnly || blockSources.isEmpty() || redirectSources.isEmpty()
+                googleAiOnly || blockSources.isEmpty() || redirectSources.isEmpty(),
+                false
         );
     }
 
@@ -125,6 +132,14 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
     protected void apply(CloudflarePlan plan) {
         List<GatewayRuleDto> allExistingRules = ruleService.obtainExistingRules();
         List<GatewayRuleDto> oldRules = ruleService.managedRules(allExistingRules);
+        if (plan.preservesExistingConfiguration()) {
+            if (!ruleService.hasActiveGeminiOverride(oldRules)) {
+                throw new IllegalStateException("No verified replacement and no active DnsConf Gemini override to retain.");
+            }
+            Log.warning("Google AI update deferred. Retained existing Cloudflare rules without writes. "
+                    + "Gemini availability has not been verified.");
+            return;
+        }
         List<GatewayListDto> oldLists = listService.obtainManagedLists();
         RulePrecedenceCounter precedence = RulePrecedenceCounter.providePrecedenceCounter(allExistingRules);
 

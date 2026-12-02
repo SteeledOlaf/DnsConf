@@ -281,6 +281,10 @@ Previously generated data is removed **ONLY** when both `BLOCK` and `REDIRECT` s
   it can be appended to `REDIRECT` to provide additional IP candidates when the RU servers are unreachable.
   The corresponding official US source is `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/us/hosts`.
 - In Google-AI-only mode, identical enabled rules are retained without rewriting or recreating them on every schedule.
+  If the HTTPS probe finds no usable common address, the run warns and retains existing rules when an active managed
+  Gemini override already exists. The first setup fails if there is no active override to keep.
+- For NextDNS, optional `COMPRESS=true` collapses covered subdomains when preparing desired rewrites.
+  It does not purge existing rewrites.
 - `python scripts/probe_google_ai_dns.py https://us.geohide.ru/dns-query --check-gemini` probes the provider's DoH
   answers and classifies the anonymous `/app` response. It sends no browser cookies and never solves CAPTCHA.
   GeoHideDNS only proxies its listed hostnames: DNS overrides cannot force its server to proxy Google sign-in,

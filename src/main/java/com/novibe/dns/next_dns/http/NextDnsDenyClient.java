@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 
 @Service
 @RequiredArgsConstructor
-public class NextDnsDenyClient extends AbstractNextDnsHttpClient {
+public class NextDnsDenyClient extends AbstractNextDnsApiClient {
 
     public List<DenyDto> fetchDenylist() {
         List<DenyDto> result = new ArrayList<>();
@@ -31,12 +31,19 @@ public class NextDnsDenyClient extends AbstractNextDnsHttpClient {
         return List.copyOf(result);
     }
 
-    public SingleDenyResponse saveDeny(CreateDenyDto rewriteDto) {
-        return post(path(), rewriteDto, SingleDenyResponse.class);
+    public void saveDenys(List<CreateDenyDto> denyDtos) {
+        callApiForEach(denyDtos, this::saveDeny);
     }
 
+    public void deleteDenysByIds(List<String> ids) {
+        callApiForEach(ids, this::deleteDenyById);
+    }
 
-    public SingleDenyResponse deleteDenyById(String id) {
+    private SingleDenyResponse saveDeny(CreateDenyDto denyDto) {
+        return post(path(), denyDto, SingleDenyResponse.class);
+    }
+
+    private SingleDenyResponse deleteDenyById(String id) {
         return delete(path() + "/" + id, SingleDenyResponse.class);
     }
 
