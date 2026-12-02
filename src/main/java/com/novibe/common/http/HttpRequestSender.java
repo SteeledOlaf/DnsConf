@@ -87,7 +87,7 @@ public abstract class HttpRequestSender {
     }
 
     private void waitForRetry(int responseCode, int attempt) {
-        Log.common("\nCode %s received. Attempt %s of %s, waiting %s seconds before retry"
+        Log.common("%nCode %s received. Attempt %s of %s, waiting %s seconds before retry"
                 .formatted(responseCode, attempt, retryAttempts(), retryDelay().toSeconds()));
         for (long secondsLeft = retryDelay().toSeconds(); secondsLeft > 0; secondsLeft--) {
             try {

@@ -95,7 +95,7 @@ class ListLoaderTest {
         withoutRetryDelay();
         doReturn(response(503, "unavailable", HOSTS_URL)).when(httpClient).send(any(), any());
 
-        assertTrue(messageOfFailure(HOSTS_URL).contains("response code 503"));
+        assertTrue(messageOfFailure(HOSTS_URL).contains("returned HTTP 503"));
         verify(httpClient, times(RETRY_ATTEMPTS)).send(any(), any());
     }
 
@@ -103,7 +103,7 @@ class ListLoaderTest {
     void doesNotRetryWhenSourceIsNotFound() throws IOException, InterruptedException {
         doReturn(response(404, "404: Not Found", BROKEN_URL)).when(httpClient).send(any(), any());
 
-        assertTrue(messageOfFailure(BROKEN_URL).contains("response code 404"));
+        assertTrue(messageOfFailure(BROKEN_URL).contains("returned HTTP 404"));
         verify(httpClient, times(1)).send(any(), any());
     }
 
@@ -116,7 +116,7 @@ class ListLoaderTest {
                     : response(200, HOSTS_BODY, HOSTS_URL);
         }).when(httpClient).send(any(), any());
 
-        assertTrue(messageOfFailure(HOSTS_URL, BROKEN_URL).contains("response code 404"));
+        assertTrue(messageOfFailure(HOSTS_URL, BROKEN_URL).contains("returned HTTP 404"));
     }
 
     private void withoutRetryDelay() {
@@ -127,7 +127,7 @@ class ListLoaderTest {
         Exception exception = assertThrows(Exception.class, () -> loader.fetchWebsites(List.of(urls)));
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause.getMessage() != null && cause.getMessage().contains("returned HTTP")) {
-                return cause.getMessage().replace("returned HTTP", "response code");
+                return cause.getMessage();
             }
         }
         return "";

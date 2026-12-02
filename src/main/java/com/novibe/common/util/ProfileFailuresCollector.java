@@ -19,8 +19,8 @@ public class ProfileFailuresCollector {
     }
 
     public String summary(int profilesAmount) {
-        return "Failed to set up %s of %s profiles:\n%s"
-                .formatted(failures.size(), profilesAmount, String.join("\n", failures));
+        return "Failed to set up %s of %s profiles:%n%s"
+                .formatted(failures.size(), profilesAmount, String.join(System.lineSeparator(), failures));
     }
 
 }
