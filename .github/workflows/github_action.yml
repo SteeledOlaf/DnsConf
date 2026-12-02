@@ -25,6 +25,17 @@ on:
         options:
           - configured
           - hosts
+          - geohide-ru
+          - geohide-eu
+          - geohide-us
+          - comss
+          - magicdns
+          - bezmezhau
+          - wlrus
+          - malw
+          - dagami
+          - dns-ai
+          - zapret
           - xbox-dns
 
 permissions:

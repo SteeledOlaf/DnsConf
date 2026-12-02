@@ -117,7 +117,7 @@ public class DonorDnsUtils {
             throw UserInputException.noStackTrace(
                     allowPlainDns
                             ? "Invalid " + setting + " value. Use a public IPv4 address or public HTTPS DoH endpoint."
-                            : "Invalid " + setting + " value. Use hosts, xbox-dns, or a public HTTPS DoH endpoint."
+                            : "Invalid " + setting + " value. Use hosts, a donor preset, or a public HTTPS DoH endpoint."
             );
         }
     }

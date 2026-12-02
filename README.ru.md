@@ -325,10 +325,12 @@ https://www.youtube.com/watch?v=vbAXM_xAL5I
   `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/eu/hosts`.
   Официальный US-список: `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/us/hosts`.
 - Чтобы проверить другой источник IP для Google AI, в **Actions → Run workflow** выберите `google_ai_ip_source` и
-  включите `dry_run`. Значение `hosts` берёт IP из `REDIRECT` (GeoHideDNS в этом форке), `xbox-dns` использует
-  `https://xbox-dns.ru/dns-query`, а `configured` использует переменную `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` из
-  окружения `DNS` или репозитория. Переменная также принимает публичный HTTPS-адрес DoH и действует для запусков
-  по расписанию. Пустое значение сохраняет прежнюю схему с `REDIRECT` и `DONOR_DNS`.
+  включите `dry_run`. Значение `hosts` берёт IP из `REDIRECT`. Готовые варианты DoH взяты из
+  [каталога доноров DnsConfUI](https://github.com/noVibe/DnsConfUI/blob/8dc892109fa88aaa065cbddb52bd726a75c77b02/src/domain/dns-donors.ts).
+  Xbox DNS также доступен под именем `xbox-dns`.
+  Вариант `configured` и запуски по расписанию используют переменную `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` из окружения
+  `DNS` или репозитория. В ней можно указать имя донора из списка, `hosts` или публичный HTTPS-адрес DoH.
+  Пустое значение сохраняет прежнюю схему с `REDIRECT` и `DONOR_DNS`.
   Выбранный DoH должен вернуть общий публичный IPv4 для всех доменов слоя Google AI. Адрес должен пройти HTTPS-проверку
   Gemini. Предпочтительные IP предыдущего источника в этом режиме не используются.
 - В режиме Google-AI-only неизменившиеся активные правила сохраняются без перезаписи на каждом запуске по расписанию.

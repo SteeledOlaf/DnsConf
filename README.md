@@ -281,10 +281,12 @@ Previously generated data is removed **ONLY** when both `BLOCK` and `REDIRECT` s
   it can be appended to `REDIRECT` to provide additional IP candidates when the RU servers are unreachable.
   The corresponding official US source is `https://raw.githubusercontent.com/Internet-Helper/GeoHideDNS/refs/heads/main/hosts/us/hosts`.
 - To try a different Google AI IP source, choose `google_ai_ip_source` in **Actions → Run workflow** and enable
-  `dry_run` to test it. Choose `hosts` for the IPs in `REDIRECT` (GeoHideDNS in this fork), `xbox-dns` for
-  `https://xbox-dns.ru/dns-query`, or `configured` to use the `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` Actions variable
-  from the `DNS` environment or repository. That variable also accepts a public HTTPS DoH URL and controls scheduled
-  runs. An empty variable keeps the existing `REDIRECT` and `DONOR_DNS` behavior.
+  `dry_run` to test it. Choose `hosts` for the IPs in `REDIRECT` or select a DoH preset from
+  [DnsConfUI's donor catalog](https://github.com/noVibe/DnsConfUI/blob/8dc892109fa88aaa065cbddb52bd726a75c77b02/src/domain/dns-donors.ts).
+  Xbox DNS is also available as `xbox-dns`.
+  The `configured` choice and scheduled runs use the `CLOUDFLARE_GOOGLE_AI_IP_SOURCE` Actions variable from
+  the `DNS` environment or repository. It accepts a preset name, `hosts`, or a public HTTPS DoH URL.
+  An empty variable keeps the existing `REDIRECT` and `DONOR_DNS` behavior.
   An explicit DoH source must provide a common public IPv4 for all domains in the Google AI layer and pass the
   Gemini HTTPS probe. The previous source's preferred IPs do not apply to this DoH mode.
 - In Google-AI-only mode, identical enabled rules are retained without rewriting or recreating them on every schedule.

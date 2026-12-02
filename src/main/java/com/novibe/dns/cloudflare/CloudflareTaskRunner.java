@@ -30,7 +30,21 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
 
     private static final int CLOUDFLARE_DNS_POLICY_LIMIT = 500;
     private static final Set<String> GOOGLE_AI_SECTIONS = Set.of("Google AI", "Google Gemini AI");
-    private static final String XBOX_DOH = "https://xbox-dns.ru/dns-query";
+    // Keep the GitHub Actions choices in sync with these DnsConfUI donor presets.
+    private static final Map<String, String> GOOGLE_AI_DOH_PRESETS = Map.ofEntries(
+            Map.entry("geohide-ru", "https://geohide.ru/dns-query"),
+            Map.entry("geohide-eu", "https://eu.geohide.ru/dns-query"),
+            Map.entry("geohide-us", "https://us.geohide.ru/dns-query"),
+            Map.entry("comss", "https://dns.comss.one/dns-query"),
+            Map.entry("magicdns", "https://dns.magicdns.ru/dns-query"),
+            Map.entry("bezmezhau", "https://dns.bezmezhau.com/dns-query"),
+            Map.entry("wlrus", "https://dns.wlrus.cfd/dns-query"),
+            Map.entry("malw", "https://dns.malw.link/dns-query"),
+            Map.entry("dagami", "https://dns.dagami.ru/dns-query"),
+            Map.entry("dns-ai", "https://dns.dns-ai.ru/dns-query"),
+            Map.entry("zapret", "https://dns.zapret.moe/dns-query"),
+            Map.entry("xbox-dns", "https://xbox-dns.ru/dns-query")
+    );
 
     private final ListService listService;
     private final RuleService ruleService;
@@ -56,8 +70,7 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
         String googleAiSource = settings.googleAiIpSource();
         String googleAiDoh = switch (googleAiSource) {
             case "", "hosts" -> null;
-            case "xbox-dns" -> XBOX_DOH;
-            default -> googleAiSource;
+            default -> GOOGLE_AI_DOH_PRESETS.getOrDefault(googleAiSource, googleAiSource);
         };
 
         if (googleAiOnly && redirectSources.isEmpty()) {
@@ -97,8 +110,8 @@ public class CloudflareTaskRunner extends DnsTaskRunner<CloudflarePlan> {
         try {
             List<String> preferredIps = EnvParser.parse(settings.googleAiPreferredIps());
             if (googleAiDoh != null && !priorityCandidates.isEmpty()) {
-                Log.step("Resolve Google AI candidate IPs via "
-                        + ("xbox-dns".equals(googleAiSource) ? "Xbox DNS DoH" : "the configured Google AI DoH"));
+                String sourceLabel = GOOGLE_AI_DOH_PRESETS.containsKey(googleAiSource) ? googleAiSource : "custom";
+                Log.step("Resolve Google AI candidate IPs via " + sourceLabel + " DoH");
                 // Check the main Gemini host first so a suspended resolver fails quickly.
                 List<String> domains = priorityCandidates.stream().map(BypassRoute::website).distinct()
                         .sorted(Comparator.comparing(domain -> !"gemini.google.com".equals(domain)))
